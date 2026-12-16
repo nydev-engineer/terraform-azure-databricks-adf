@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure Pipelines with Terraform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning: a hands-on lab manual, calm and exact
+   IDEA a transit map of the pipeline; each module is a station you provision
+   PICTURE the live architecture map, data token travelling through it, click a station for its Terraform
+   COLOUR ice ground, ink, hot pink accent for "what Terraform creates"; night ink ground
+   TYPE Space Grotesk 500/700 + Inter, JetBrains Mono for code
+   LAYOUT title + progress across the top, map full width beneath; modules stack text beside visual, one column on phones */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e6f4f8);--soft:light-dark(#3d5c68,#9ec3d0);--panel:light-dark(#ffffff,#0b3040);--line:light-dark(#b5d6e1,#1d4a5c);--pink:#ff2e7e;--pinksoft:light-dark(#ffe1ec,#3a1428);--code:#041821;--codeink:#d9eef5;--ok:light-dark(#0a7a52,#4fd8a2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:700;text-wrap:balance}
+h2{font-size:clamp(26px,3.2vw,34px);font-weight:700;text-wrap:balance}
+h3{font-size:19px;font-weight:500;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-bottom:16px}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:end}
+.lede{color:var(--soft);font-size:17px;margin-top:12px}
+.prog{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.prog b{font-family:"Space Grotesk";font-size:30px}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--pink);width:0;transition:width .4s}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--soft);font-size:14px;margin-top:10px}
+.fig{position:relative;min-height:380px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.mapbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.mapinfo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;padding:18px 22px;border-top:1px solid var(--line)}
+.mapinfo h3{margin:0 0 6px}
+.mapinfo p{font-size:15px}
+.tag{display:inline-block;font:13px/1.4 "JetBrains Mono",monospace;background:var(--pinksoft);color:light-dark(#a3004a,#ff9ec2);border-radius:6px;padding:2px 7px;margin:0 6px 6px 0}
+.hint{font-size:14px;color:var(--soft)}
+nav.mods{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--line)}
+nav .scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);max-width:1340px;margin:0 auto}
+nav a{flex:none;text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);min-height:40px;display:flex;align-items:center;gap:6px}
+nav a.done{border-color:var(--ok)}
+nav a.done::before{content:"✓";color:var(--ok);font-weight:700}
+section.mod{border-top:1px solid var(--line)}
+.mhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:18px}
+.mnum{font-family:"Space Grotesk";color:var(--pink);font-size:15px;font-weight:700;display:block;margin-bottom:6px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.goal{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.goal strong{display:block;font-family:"Space Grotesk";margin-bottom:4px}
+.goal ul{margin:0;padding-left:20px}
+.donebtn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+.donebtn[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+.donebtn:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.codeblk{position:relative;margin:10px 0 16px;border-radius:12px;background:var(--code);color:var(--codeink);border:1px solid #12384a}
+.codeblk .fn{display:flex;justify-content:space-between;align-items:center;gap:8px;font:13px "JetBrains Mono",monospace;color:#8fb8c7;padding:8px 12px;border-bottom:1px solid #12384a}
+.codeblk button{font:600 13px Inter,sans-serif;background:#12384a;color:#d9eef5;border:0;border-radius:6px;min-height:32px;padding:0 10px;cursor:pointer}
+pre{margin:0;overflow-x:auto;padding:14px 16px;font:13.5px/1.55 "JetBrains Mono",monospace}
+code{font-family:"JetBrains Mono",monospace;font-size:.9em}
+p code,li code,td code{background:color-mix(in srgb,var(--line) 55%,transparent);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.k{color:#ff8fb6}.s{color:#9be8c4}.c{color:#6f97a6}.t{color:#8fd0ff}.add{color:#4fd8a2}.dim{color:#6f97a6}.warn{color:#ffd27a}
+.term{border-radius:12px;overflow:hidden;background:var(--code);color:var(--codeink);border:1px solid #12384a;margin:10px 0 16px}
+.term .tbar{display:flex;gap:6px;align-items:center;padding:9px 12px;background:#0b2b38;font:13px Inter,sans-serif;color:#8fb8c7}
+.term .tbar i{width:11px;height:11px;border-radius:50%;background:#2a5566}
+.term .tbar span{margin-left:8px}
+.cap{font-size:13px;color:var(--soft);margin:-8px 0 16px}
+.loop{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:14px 0}
+.loop div{flex:1 1 120px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.loop b{font-family:"JetBrains Mono",monospace;color:var(--pink);display:block;font-size:15px}
+.loop span{font-size:14px;color:var(--soft)}
+.layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.layer{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.layer h4{margin:0 0 8px;font:600 13px Inter,sans-serif;color:var(--soft)}
+.layer div{font:12.5px/1.4 "JetBrains Mono",monospace;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--pink);border-radius:6px;padding:6px 7px;margin-bottom:6px;overflow-wrap:anywhere}
+.portal{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:10px 0 16px}
+.portal .ph{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px}
+.portal .ph b{font-family:"Space Grotesk";font-size:17px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:13px}
+td code{white-space:nowrap}
+.callout{border-left:4px solid var(--pink);background:var(--pinksoft);padding:12px 14px;border-radius:0 10px 10px 0;margin:12px 0 16px;font-size:15px}
+.callout p{margin:0}
+.quiz fieldset{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.quiz legend{font-weight:600;padding:0 6px}
+.quiz label{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-radius:8px;cursor:pointer;min-height:44px}
+.quiz input{width:20px;height:20px;margin-top:2px;accent-color:var(--pink);flex:none}
+.quiz .fb{font-size:14px;margin-top:4px;display:none}
+.quiz fieldset.right .fb,.quiz fieldset.wrong .fb{display:block}
+.quiz fieldset.right{border-color:var(--ok)}
+.quiz fieldset.wrong{border-color:var(--pink)}
+.primary{font:600 16px Inter,sans-serif;min-height:46px;padding:0 20px;border-radius:10px;border:0;background:var(--pink);color:#fff;cursor:pointer}
+#score{font-family:"Space Grotesk";font-size:22px;margin-left:14px}
+.tree{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.tree pre{color:var(--ink)}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.layers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.top,.two,.mapinfo{grid-template-columns:minmax(0,1fr)}.fig{min-height:620px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 4px}.stack td::before{content:attr(data-l);color:var(--soft);flex:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap top">
+  <div>
+   <h1>Build Azure data pipelines with Terraform</h1>
+   <p class="lede">A hands-on course: you'll write the Terraform that provisions a data lake, Data Factory, Key Vault and a Databricks workspace, wire them together, and run a daily transformation job, all from code you can review, version and destroy.</p>
+   <div class="meta"><span>9 modules</span><span>About 3–4 hours</span><span>Level: comfortable with a terminal, new to Terraform</span></div>
+  </div>
+  <div class="prog" aria-live="polite">
+   <div><b id="pct">0%</b> complete</div>
+   <div class="bar"><i id="barfill"></i></div>
+   <div class="hint" id="progtxt" style="margin-top:8px">Mark each module done as you finish it. Progress is kept in this browser.</div>
+  </div>
+ </div>
+</header>
+
+<div class="band" style="padding-top:8px">
+ <div class="wrap mapbox">
+  <div class="fig" id="mapfig"><svg id="map" role="img" aria-label="Architecture: source files flow through Data Factory into the raw lake zone, Databricks transforms them into the curated zone for reports; Key Vault supplies secrets; Terraform provisions everything."></svg></div>
+  <div class="mapinfo" id="info" aria-live="polite"></div>
+ </div>
+ <p class="wrap hint" style="margin-top:10px">Click any station on the map to see what it does and which Terraform resources create it.</p>
+</div>
+
+<nav class="mods" aria-label="Modules"><div class="scroll" id="modnav"></div></nav>
+
+<main>
+
+<section class="mod band" id="m1" data-t="Terraform basics"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 1</span><h2>How Terraform thinks</h2></div></div>
+ <div class="two">
+  <div>
+   <div class="goal"><strong>You will learn</strong><ul><li>Declarative infrastructure: describe the end state, not the steps</li><li>The write → init → plan → apply loop</li><li>What the state file is and why it matters</li></ul></div>
+   <p>Terraform reads <code>.tf</code> files written in HCL. Each <code>resource</code> block describes one thing you want to exist in Azure. Terraform compares that description with what it last created (the <strong>state</strong>) and with what is really in Azure, then works out the smallest set of changes to make them match.</p>
+   <p><strong>Providers</strong> are plugins that know how to talk to an API. In this course you use two: <code>azurerm</code> for Azure resources and <code>databricks</code> for things inside the Databricks workspace (clusters, notebooks, jobs).</p>
+   <div class="loop">
+    <div><b>write</b><span>Describe resources in .tf files</span></div>
+    <div><b>init</b><span>Download providers, connect state backend</span></div>
+    <div><b>plan</b><span>Preview the diff: + create, ~ change, − destroy</span></div>
+    <div><b>apply</b><span>Make the changes, update the state</span></div>
+   </div>
+   <div class="callout"><p><strong>Key idea:</strong> running <code>apply</code> twice with no code changes does nothing the second time. That property, idempotence, is why IaC beats clicking through the portal.</p></div>
+  </div>
+  <div>
+   <h3 style="margin-top:0">Anatomy of a resource block</h3>
+   <div class="codeblk"><div class="fn"><span>example.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">resource</span> <span class="s">"azurerm_resource_group"</span> <span class="s">"main"</span> {
+  name     = <span class="s">"rg-datapipe-dev"</span>
+  location = <span class="s">"westeurope"</span>
+}
+<span class="c"># ^ type                    ^ local name
+# Refer to it elsewhere as:
+#   azurerm_resource_group.main.name</span></code></pre></div>
+   <h3>The state file</h3>
+   <p>State (<code>terraform.tfstate</code>) maps each block to a real Azure resource ID. Lose it and Terraform forgets it created anything. On a team, keep it in a remote backend (an Azure Storage container) with locking, never in git. It can contain secrets, so restrict access to it.</p>
+   <div class="portal"><div class="ph"><b>Code ↔ state ↔ Azure</b></div>
+    <div class="scroll"><table><thead><tr><th>In your code</th><th>In state</th><th>In Azure</th></tr></thead><tbody>
+     <tr><td><code>azurerm_resource_group.main</code></td><td>id = /subscriptions/…/rg-datapipe-dev</td><td>Resource group exists</td></tr>
+     <tr><td><code>azurerm_storage_account.lake</code></td><td>id = …/stdatapipe7k2q</td><td>Storage account exists</td></tr>
+    </tbody></table></div></div>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m1" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m2" data-t="Setup"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 2</span><h2>Set up tools, login and remote state</h2></div></div>
+ <div class="two">
+  <div>
+   <div class="goal"><strong>Prerequisites</strong><ul><li>An Azure subscription where you can create resources and role assignments (Owner, or Contributor + User Access Administrator)</li><li>Terraform 1.6 or newer and the Azure CLI installed</li><li>VS Code with the HashiCorp Terraform extension (optional, but helpful)</li></ul></div>
+   <p>First, log in and pick a subscription. Terraform's <code>azurerm</code> provider reuses your Azure CLI login when you run locally.</p>
+   <div class="term"><div class="tbar"><i></i><i></i><i></i><span>terminal</span></div><pre><code><span class="dim">$</span> az login
+<span class="dim">$</span> az account set --subscription <span class="s">"&lt;your-subscription-id&gt;"</span>
+<span class="dim">$</span> terraform -version
+<span class="dim">Terraform v1.x.x on linux_amd64</span></code></pre></div>
+   <p>Next, create a small storage account just for Terraform state. Do this once, by hand, because Terraform can't store its state in something it hasn't created yet.</p>
+   <div class="codeblk"><div class="fn"><span>bootstrap-state.sh</span><button data-copy>Copy</button></div><pre><code>az group create -n rg-tfstate -l westeurope
+az storage account create -n sttfstate<span class="t">$RANDOM</span> -g rg-tfstate \
+  --sku Standard_LRS --min-tls-version TLS1_2
+az storage container create -n tfstate \
+  --account-name &lt;that-account-name&gt; --auth-mode login</code></pre></div>
+  </div>
+  <div>
+   <h3 style="margin-top:0">Providers and backend</h3>
+   <div class="codeblk"><div class="fn"><span>providers.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">terraform</span> {
+  required_version = <span class="s">"&gt;= 1.6"</span>
+  required_providers {
+    azurerm    = { source = <span class="s">"hashicorp/azurerm"</span>,     version = <span class="s">"~&gt; 4.0"</span> }
+    databricks = { source = <span class="s">"databricks/databricks"</span>, version = <span class="s">"~&gt; 1.50"</span> }
+    random     = { source = <span class="s">"hashicorp/random"</span>,      version = <span class="s">"~&gt; 3.6"</span> }
+  }
+  <span class="k">backend</span> <span class="s">"azurerm"</span> {
+    resource_group_name  = <span class="s">"rg-tfstate"</span>
+    storage_account_name = <span class="s">"sttfstate12345"</span>  <span class="c"># yours</span>
+    container_name       = <span class="s">"tfstate"</span>
+    key                  = <span class="s">"datapipe-dev.tfstate"</span>
+    use_azuread_auth     = true
+  }
+}
+
+<span class="k">provider</span> <span class="s">"azurerm"</span> {
+  features {}
+  subscription_id = var.subscription_id  <span class="c"># required in v4</span>
+}
+
+<span class="k">data</span> <span class="s">"azurerm_client_config"</span> <span class="s">"current"</span> {}</code></pre></div>
+   <div class="term"><div class="tbar"><i></i><i></i><i></i><span>terminal</span></div><pre><code><span class="dim">$</span> terraform init
+<span class="dim">Initializing the backend...</span>
+<span class="add">Successfully configured the backend "azurerm"!</span>
+<span class="dim">- Installing hashicorp/azurerm v4.x...
+- Installing databricks/databricks v1.x...</span>
+<span class="add">Terraform has been successfully initialized!</span></code></pre></div>
+   <p class="cap">Illustrative output; your exact versions will differ.</p>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m2" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m3" data-t="Variables & layout"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 3</span><h2>Project layout, variables and naming</h2></div></div>
+ <div class="two">
+  <div>
+   <p>Split code by concern so each file stays readable. Terraform loads every <code>.tf</code> file in the folder together, so the split is only for humans.</p>
+   <div class="tree"><pre><code>azure-datapipe/
+├── providers.tf        <span class="dim"># versions, backend, providers</span>
+├── variables.tf        <span class="dim"># inputs</span>
+├── main.tf             <span class="dim"># resource group, naming</span>
+├── storage.tf          <span class="dim"># data lake + zones</span>
+├── keyvault.tf
+├── datafactory.tf
+├── databricks.tf
+├── outputs.tf
+├── notebooks/
+│   └── transform_sales.py
+└── env/
+    ├── dev.tfvars
+    └── prod.tfvars</code></pre></div>
+   <div class="callout"><p>Azure storage account and Key Vault names must be globally unique. A short random suffix from the <code>random</code> provider avoids collisions without hard-coding.</p></div>
+  </div>
+  <div>
+   <div class="codeblk"><div class="fn"><span>variables.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">variable</span> <span class="s">"subscription_id"</span> { type = string }
+<span class="k">variable</span> <span class="s">"project"</span>  { type = string, default = <span class="s">"datapipe"</span> }
+<span class="k">variable</span> <span class="s">"env"</span>      { type = string, default = <span class="s">"dev"</span> }
+<span class="k">variable</span> <span class="s">"location"</span> { type = string, default = <span class="s">"westeurope"</span> }
+<span class="k">variable</span> <span class="s">"source_api_key"</span> {
+  type      = string
+  sensitive = true   <span class="c"># hidden in plan output</span>
+}</code></pre></div>
+   <div class="codeblk"><div class="fn"><span>main.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">resource</span> <span class="s">"random_string"</span> <span class="s">"sfx"</span> {
+  length  = 4
+  upper   = false
+  special = false
+}
+
+<span class="k">locals</span> {
+  name = <span class="s">"${var.project}-${var.env}"</span>
+  sfx  = random_string.sfx.result
+  tags = { project = var.project, env = var.env, managed_by = <span class="s">"terraform"</span> }
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_resource_group"</span> <span class="s">"main"</span> {
+  name     = <span class="s">"rg-${local.name}"</span>
+  location = var.location
+  tags     = local.tags
+}</code></pre></div>
+   <div class="codeblk"><div class="fn"><span>env/dev.tfvars</span><button data-copy>Copy</button></div><pre><code>subscription_id = <span class="s">"00000000-0000-0000-0000-000000000000"</span>
+env             = <span class="s">"dev"</span>
+<span class="c"># pass the secret via env var, not this file:
+# export TF_VAR_source_api_key=...</span></code></pre></div>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m3" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m4" data-t="Data lake"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 4</span><h2>The data lake: ADLS Gen2 with raw and curated zones</h2></div></div>
+ <div class="two">
+  <div>
+   <p>Azure Data Lake Storage Gen2 is a normal storage account with the <strong>hierarchical namespace</strong> switched on. That gives real directories, fast renames and POSIX-style ACLs, which Spark and Databricks rely on.</p>
+   <p>A common pattern is the <strong>medallion</strong> layout: raw files land in <code>bronze</code>, cleaned tables in <code>silver</code>, business-ready aggregates in <code>gold</code>. Each is a filesystem (container).</p>
+   <div class="layers" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div class="layer"><h4>bronze</h4><div>sales/2026-11-24/orders.csv</div><span class="hint">As received, never edited</span></div>
+    <div class="layer"><h4>silver</h4><div>sales/orders (Delta)</div><span class="hint">Typed, deduplicated</span></div>
+    <div class="layer"><h4>gold</h4><div>sales/daily_revenue (Delta)</div><span class="hint">Ready for reports</span></div>
+   </div>
+   <div class="callout"><p><code>is_hns_enabled</code> can't be turned on after creation without migration. If you forget it, Terraform will plan to destroy and recreate the account, and your data with it. Read every plan.</p></div>
+  </div>
+  <div>
+   <div class="codeblk"><div class="fn"><span>storage.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">resource</span> <span class="s">"azurerm_storage_account"</span> <span class="s">"lake"</span> {
+  name                     = <span class="s">"st${var.project}${var.env}${local.sfx}"</span>
+  resource_group_name      = azurerm_resource_group.main.name
+  location                 = azurerm_resource_group.main.location
+  account_tier             = <span class="s">"Standard"</span>
+  account_replication_type = <span class="s">"LRS"</span>     <span class="c"># ZRS/GRS for prod</span>
+  account_kind             = <span class="s">"StorageV2"</span>
+  is_hns_enabled           = true        <span class="c"># makes it ADLS Gen2</span>
+  min_tls_version          = <span class="s">"TLS1_2"</span>
+  tags                     = local.tags
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_storage_data_lake_gen2_filesystem"</span> <span class="s">"zone"</span> {
+  for_each           = toset([<span class="s">"bronze"</span>, <span class="s">"silver"</span>, <span class="s">"gold"</span>])
+  name               = each.key
+  storage_account_id = azurerm_storage_account.lake.id
+}</code></pre></div>
+   <p><code>for_each</code> creates three filesystems from one block. Reference one as <code>azurerm_storage_data_lake_gen2_filesystem.zone["bronze"]</code>.</p>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m4" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m5" data-t="Key Vault"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 5</span><h2>Key Vault: keep secrets out of code</h2></div></div>
+ <div class="two">
+  <div>
+   <p>Pipelines need credentials: an API key for a source system, a database password. They belong in Key Vault. Data Factory and Databricks read them at run time using their own managed identities, so no secret is ever pasted into a pipeline.</p>
+   <p>The block below gives you (the identity running Terraform) permission to manage secrets, then stores the source API key that you pass in through <code>TF_VAR_source_api_key</code>.</p>
+   <div class="callout"><p>Even with <code>sensitive = true</code>, the value ends up in the state file. That's the main reason the state container must be locked down.</p></div>
+  </div>
+  <div>
+   <div class="codeblk"><div class="fn"><span>keyvault.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">resource</span> <span class="s">"azurerm_key_vault"</span> <span class="s">"kv"</span> {
+  name                = <span class="s">"kv-${local.name}-${local.sfx}"</span>
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  tenant_id           = data.azurerm_client_config.current.tenant_id
+  sku_name            = <span class="s">"standard"</span>
+  purge_protection_enabled = false   <span class="c"># true in prod</span>
+
+  access_policy {
+    tenant_id          = data.azurerm_client_config.current.tenant_id
+    object_id          = data.azurerm_client_config.current.object_id
+    secret_permissions = [<span class="s">"Get"</span>, <span class="s">"List"</span>, <span class="s">"Set"</span>, <span class="s">"Delete"</span>, <span class="s">"Purge"</span>]
+  }
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_key_vault_secret"</span> <span class="s">"source_api"</span> {
+  name         = <span class="s">"source-api-key"</span>
+  value        = var.source_api_key
+  key_vault_id = azurerm_key_vault.kv.id
+}</code></pre></div>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m5" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m6" data-t="Databricks"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 6</span><h2>Databricks: workspace, cluster, notebook</h2></div></div>
+ <div class="two">
+  <div>
+   <p>This module uses both providers. <code>azurerm</code> creates the <strong>workspace</strong> (the Azure resource). The <code>databricks</code> provider then logs in to that workspace and creates what lives inside it: a cluster and a notebook.</p>
+   <p>An <strong>access connector</strong> is a managed identity that Databricks (via Unity Catalog) uses to read and write the lake. You grant it a data role on the storage account, and no keys are shared.</p>
+   <div class="codeblk"><div class="fn"><span>notebooks/transform_sales.py</span><button data-copy>Copy</button></div><pre><code><span class="c"># Databricks notebook source</span>
+acct = <span class="s">"stdatapipedev7k2q"</span>   <span class="c"># your lake</span>
+raw  = f<span class="s">"abfss://bronze@{acct}.dfs.core.windows.net/sales/"</span>
+gold = f<span class="s">"abfss://gold@{acct}.dfs.core.windows.net/sales/daily_revenue"</span>
+
+df = (spark.read.option(<span class="s">"header"</span>, True)
+      .option(<span class="s">"inferSchema"</span>, True).csv(raw))
+
+(df.dropDuplicates([<span class="s">"order_id"</span>])
+   .groupBy(<span class="s">"order_date"</span>)
+   .sum(<span class="s">"amount"</span>)
+   .write.format(<span class="s">"delta"</span>).mode(<span class="s">"overwrite"</span>).save(gold))</code></pre></div>
+   <div class="callout"><p>For the notebook to reach <code>abfss://</code> paths, register the access connector as a Unity Catalog <em>storage credential</em> and <em>external location</em> (also doable with <code>databricks_storage_credential</code> and <code>databricks_external_location</code>). That's a good stretch goal once the basics run.</p></div>
+  </div>
+  <div>
+   <div class="codeblk"><div class="fn"><span>databricks.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">resource</span> <span class="s">"azurerm_databricks_workspace"</span> <span class="s">"dbx"</span> {
+  name                = <span class="s">"dbw-${local.name}"</span>
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  sku                 = <span class="s">"premium"</span>   <span class="c"># needed for Unity Catalog</span>
+  tags                = local.tags
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_databricks_access_connector"</span> <span class="s">"uc"</span> {
+  name                = <span class="s">"dbac-${local.name}"</span>
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  identity { type = <span class="s">"SystemAssigned"</span> }
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_role_assignment"</span> <span class="s">"dbx_lake"</span> {
+  scope                = azurerm_storage_account.lake.id
+  role_definition_name = <span class="s">"Storage Blob Data Contributor"</span>
+  principal_id         = azurerm_databricks_access_connector.uc.identity[0].principal_id
+}
+
+<span class="k">provider</span> <span class="s">"databricks"</span> {
+  host                        = <span class="s">"https://${azurerm_databricks_workspace.dbx.workspace_url}"</span>
+  azure_workspace_resource_id = azurerm_databricks_workspace.dbx.id
+}
+
+<span class="k">data</span> <span class="s">"databricks_spark_version"</span> <span class="s">"lts"</span> { long_term_support = true }
+<span class="k">data</span> <span class="s">"databricks_node_type"</span> <span class="s">"small"</span> { local_disk = true }
+
+<span class="k">resource</span> <span class="s">"databricks_cluster"</span> <span class="s">"etl"</span> {
+  cluster_name            = <span class="s">"etl-${var.env}"</span>
+  spark_version           = data.databricks_spark_version.lts.id
+  node_type_id            = data.databricks_node_type.small.id
+  num_workers             = 1
+  autotermination_minutes = 20     <span class="c"># saves money</span>
+}
+
+<span class="k">resource</span> <span class="s">"databricks_notebook"</span> <span class="s">"transform"</span> {
+  path     = <span class="s">"/Shared/transform_sales"</span>
+  language = <span class="s">"PYTHON"</span>
+  source   = <span class="s">"${path.module}/notebooks/transform_sales.py"</span>
+}</code></pre></div>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m6" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m7" data-t="Data Factory"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 7</span><h2>Data Factory: orchestrate and schedule</h2></div></div>
+ <div class="two">
+  <div>
+   <p>Azure Data Factory (ADF) is the conductor. It doesn't transform data itself here; it runs the Databricks notebook on a schedule, retries on failure and records each run.</p>
+   <p>Four pieces, each its own resource:</p>
+   <div class="portal"><div class="scroll"><table class="stack"><thead><tr><th>Piece</th><th>Terraform resource</th><th>Role</th></tr></thead><tbody>
+    <tr><td data-l="Piece">Factory</td><td data-l="Resource"><code>azurerm_data_factory</code></td><td data-l="Role">The container, with a managed identity</td></tr>
+    <tr><td data-l="Piece">Linked service</td><td data-l="Resource"><code>…_linked_service_azure_databricks</code></td><td data-l="Role">A connection to the workspace</td></tr>
+    <tr><td data-l="Piece">Pipeline</td><td data-l="Resource"><code>azurerm_data_factory_pipeline</code></td><td data-l="Role">The steps (activities) to run</td></tr>
+    <tr><td data-l="Piece">Trigger</td><td data-l="Resource"><code>…_trigger_schedule</code></td><td data-l="Role">When to run it</td></tr>
+   </tbody></table></div></div>
+   <p>The factory's managed identity needs <strong>Contributor</strong> on the Databricks workspace to start jobs there, and a data role on the lake if you add Copy activities later.</p>
+   <div class="callout"><p>Next step: add a Copy activity that pulls from a source (HTTP, SQL, SFTP) into <code>bronze</code>, using the Key Vault secret through a Key Vault linked service.</p></div>
+  </div>
+  <div>
+   <div class="codeblk"><div class="fn"><span>datafactory.tf</span><button data-copy>Copy</button></div><pre><code><span class="k">resource</span> <span class="s">"azurerm_data_factory"</span> <span class="s">"adf"</span> {
+  name                = <span class="s">"adf-${local.name}-${local.sfx}"</span>
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  identity { type = <span class="s">"SystemAssigned"</span> }
+  tags = local.tags
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_role_assignment"</span> <span class="s">"adf_dbx"</span> {
+  scope                = azurerm_databricks_workspace.dbx.id
+  role_definition_name = <span class="s">"Contributor"</span>
+  principal_id         = azurerm_data_factory.adf.identity[0].principal_id
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_role_assignment"</span> <span class="s">"adf_lake"</span> {
+  scope                = azurerm_storage_account.lake.id
+  role_definition_name = <span class="s">"Storage Blob Data Contributor"</span>
+  principal_id         = azurerm_data_factory.adf.identity[0].principal_id
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_data_factory_linked_service_azure_databricks"</span> <span class="s">"dbx"</span> {
+  name                       = <span class="s">"ls_databricks"</span>
+  data_factory_id            = azurerm_data_factory.adf.id
+  adb_domain                 = <span class="s">"https://${azurerm_databricks_workspace.dbx.workspace_url}"</span>
+  msi_work_space_resource_id = azurerm_databricks_workspace.dbx.id
+  existing_cluster_id        = databricks_cluster.etl.id
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_data_factory_pipeline"</span> <span class="s">"daily"</span> {
+  name            = <span class="s">"pl_daily_sales"</span>
+  data_factory_id = azurerm_data_factory.adf.id
+  activities_json = jsonencode([{
+    name = <span class="s">"TransformSales"</span>
+    type = <span class="s">"DatabricksNotebook"</span>
+    linkedServiceName = {
+      referenceName = azurerm_data_factory_linked_service_azure_databricks.dbx.name
+      type          = <span class="s">"LinkedServiceReference"</span>
+    }
+    policy         = { retry = 2, timeout = <span class="s">"0.01:00:00"</span> }
+    typeProperties = { notebookPath = databricks_notebook.transform.path }
+  }])
+}
+
+<span class="k">resource</span> <span class="s">"azurerm_data_factory_trigger_schedule"</span> <span class="s">"nightly"</span> {
+  name            = <span class="s">"tr_nightly"</span>
+  data_factory_id = azurerm_data_factory.adf.id
+  pipeline_name   = azurerm_data_factory_pipeline.daily.name
+  frequency       = <span class="s">"Day"</span>
+  interval        = 1
+  activated       = true
+  schedule { hours = [2], minutes = [0] }
+}</code></pre></div>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m7" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m8" data-t="Plan & apply"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 8</span><h2>Plan, apply, verify, destroy</h2></div></div>
+ <p>Terraform builds a dependency graph from your references (for example, the cluster refers to the workspace URL) and creates resources layer by layer, in parallel where it can. You never write the order yourself.</p>
+ <div class="layers">
+  <div class="layer"><h4>Layer 1</h4><div>random_string.sfx</div><div>resource_group.main</div></div>
+  <div class="layer"><h4>Layer 2</h4><div>storage_account.lake</div><div>key_vault.kv</div><div>databricks_workspace.dbx</div><div>data_factory.adf</div><div>access_connector.uc</div></div>
+  <div class="layer"><h4>Layer 3</h4><div>filesystem.zone[×3]</div><div>key_vault_secret</div><div>role_assignment[×3]</div><div>databricks_cluster.etl</div><div>databricks_notebook</div></div>
+  <div class="layer"><h4>Layer 4</h4><div>linked_service.dbx</div><div>pipeline.daily</div><div>trigger.nightly</div></div>
+ </div>
+ <div class="two">
+  <div>
+   <div class="term"><div class="tbar"><i></i><i></i><i></i><span>terraform plan</span></div><pre><code><span class="dim">$</span> terraform plan -var-file=env/dev.tfvars -out=tfplan
+
+  <span class="add"># azurerm_storage_account.lake will be created</span>
+  <span class="add">+</span> resource "azurerm_storage_account" "lake" {
+      <span class="add">+</span> name           = "stdatapipedev7k2q"
+      <span class="add">+</span> is_hns_enabled = true
+      <span class="add">+</span> location       = "westeurope"
+      <span class="dim">...</span>
+    }
+  <span class="add"># databricks_cluster.etl will be created</span>
+  <span class="dim">...</span>
+
+<span class="t">Plan:</span> <span class="add">20 to add</span>, 0 to change, 0 to destroy.
+
+<span class="dim">$</span> terraform apply tfplan
+<span class="dim">azurerm_resource_group.main: Creating...
+azurerm_databricks_workspace.dbx: Still creating... [3m10s elapsed]</span>
+<span class="add">Apply complete! Resources: 20 added, 0 changed, 0 destroyed.</span></code></pre></div>
+   <p class="cap">Illustrative output. The workspace usually takes several minutes.</p>
+   <h3>Reading a plan</h3>
+   <p><span class="add" style="color:var(--ok)">+</span> create, <strong>~</strong> update in place, <strong>-/+</strong> destroy then recreate (watch for this one on storage and databases), <strong>−</strong> destroy.</p>
+  </div>
+  <div>
+   <h3 style="margin-top:0">Verify in the portal</h3>
+   <p>Open the resource group in the Azure portal. You should see roughly this list:</p>
+   <div class="portal"><div class="ph"><b>rg-datapipe-dev</b><span class="hint">Illustration of the portal's resource list</span></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th></tr></thead><tbody id="rglist"></tbody></table></div></div>
+   <p>Then in Data Factory Studio, open <code>pl_daily_sales</code> and choose <strong>Trigger now</strong>. Watch the run under Monitor; the notebook run link takes you into Databricks.</p>
+   <div class="term"><div class="tbar"><i></i><i></i><i></i><span>cleanup</span></div><pre><code><span class="dim">$</span> terraform destroy -var-file=env/dev.tfvars
+<span class="warn">Plan: 0 to add, 0 to change, 20 to destroy.</span></code></pre></div>
+   <div class="callout"><p><strong>Cost:</strong> the cluster bills only while running (auto-terminates after 20 idle minutes). Destroy the dev stack when you're done for the day; it rebuilds from code in minutes.</p></div>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m8" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="mod band" id="m9" data-t="CI/CD"><div class="wrap">
+ <div class="mhead"><div><span class="mnum">Module 9</span><h2>Ship changes through CI/CD</h2></div></div>
+ <div class="two">
+  <div>
+   <p>On a team, nobody runs <code>apply</code> from a laptop. A pull request runs <code>plan</code> and shows the diff to reviewers; merging to main runs <code>apply</code>.</p>
+   <div class="loop">
+    <div><b>PR opened</b><span>fmt, validate, plan</span></div>
+    <div><b>Review</b><span>Humans read the plan</span></div>
+    <div><b>Merge</b><span>apply on main</span></div>
+    <div><b>Promote</b><span>Same code, prod.tfvars</span></div>
+   </div>
+   <p>Authenticate the pipeline with <strong>OIDC workload identity federation</strong>: create an app registration with a federated credential for your GitHub repo, give it rights on the subscription, and store only its IDs as repo variables. No client secret to leak or rotate.</p>
+   <h3>Where to go next</h3>
+   <ul>
+    <li>Turn each stack into a reusable <strong>module</strong> and call it once per environment</li>
+    <li>Add private endpoints and VNet injection for the workspace</li>
+    <li>Manage Unity Catalog (catalogs, schemas, grants) with the databricks provider</li>
+    <li>Add <code>tflint</code> and a policy check (such as Checkov) to the PR job</li>
+   </ul>
+  </div>
+  <div>
+   <div class="codeblk"><div class="fn"><span>.github/workflows/terraform.yml</span><button data-copy>Copy</button></div><pre><code>name: terraform
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  id-token: write      <span class="c"># OIDC</span>
+  contents: read
+  pull-requests: write
+env:
+  ARM_CLIENT_ID:       ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID:       ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: true
+  TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_source_api_key:  ${{ secrets.SOURCE_API_KEY }}
+jobs:
+  plan-apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check
+      - run: terraform init
+      - run: terraform validate
+      - run: terraform plan -var-file=env/dev.tfvars -out=tfplan
+      - if: github.ref == 'refs/heads/main'
+        run: terraform apply -auto-approve tfplan</code></pre></div>
+  </div>
+ </div>
+ <button class="donebtn" data-done="m9" aria-pressed="false">Mark module done</button>
+</div></section>
+
+<section class="band quiz" id="quiz" style="border-top:1px solid var(--line)"><div class="wrap">
+ <span class="mnum">Check yourself</span><h2 style="margin-bottom:18px">Five-question quiz</h2>
+ <form id="qform"></form>
+ <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:6px"><button class="primary" type="button" id="qcheck">Check answers</button><button class="donebtn" type="button" id="qreset">Reset</button><span id="score" aria-live="polite"></span></div>
+</div></section>
+
+</main>
+<footer class="band"><div class="wrap">Code targets azurerm provider 4.x and databricks provider 1.x. Provider arguments do change between versions, so if <code>terraform validate</code> complains, check that resource's page in the Terraform Registry. Names like <code>stdatapipedev7k2q</code> are examples.</div></footer>
+
+<script>
+{
+const nodes=[
+ {id:"src",label:"Source files",sub:"CSV / API",x:0,info:"Where data comes from: files dropped by another system, an API, or a database. Not created by Terraform in this course.",res:[],mod:null},
+ {id:"adf",label:"Data Factory",sub:"orchestrate",x:1,info:"Schedules and runs the pipeline every night at 02:00, retries on failure and keeps a run history.",res:["azurerm_data_factory","…_linked_service_azure_databricks","azurerm_data_factory_pipeline","…_trigger_schedule"],mod:"m7"},
+ {id:"raw",label:"Lake: bronze",sub:"raw zone",x:2,info:"ADLS Gen2 storage with a hierarchical namespace. Raw files land here untouched.",res:["azurerm_storage_account","azurerm_storage_data_lake_gen2_filesystem"],mod:"m4"},
+ {id:"dbx",label:"Databricks",sub:"transform",x:3,info:"Spark runs the transform notebook: dedupe, type, aggregate, write Delta tables.",res:["azurerm_databricks_workspace","azurerm_databricks_access_connector","databricks_cluster","databricks_notebook"],mod:"m6"},
+ {id:"cur",label:"Lake: gold",sub:"curated zone",x:4,info:"Clean, business-ready Delta tables. Same storage account, different filesystem.",res:["azurerm_storage_data_lake_gen2_filesystem.zone[\"gold\"]"],mod:"m4"},
+ {id:"bi",label:"Reports",sub:"BI / SQL",x:5,info:"Power BI, Databricks SQL or other tools read the gold tables. Outside this course's scope.",res:[],mod:null},
+ {id:"kv",label:"Key Vault",sub:"secrets",x:-1,info:"Holds credentials. Data Factory and Databricks fetch them at run time with managed identities.",res:["azurerm_key_vault","azurerm_key_vault_secret"],mod:"m5"}
+];
+const flow=["src","adf","raw","dbx","cur","bi"];
+const tf=new Set(["adf","raw","dbx","cur","kv"]);
+let sel="dbx";
+const s=document.getElementById("map");
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const draw=()=>{
+ const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+ const wide=W>=720,pos={};
+ if(wide){
+  const m=44,nw=Math.min(150,(W-2*m)/6-18),nh=64,gap=(W-2*m-nw)/5,y=H*0.42;
+  flow.forEach((id,i)=>pos[id]={x:m+i*gap,y:y-nh/2,w:nw,h:nh});
+  pos.kv={x:(pos.adf.x+pos.dbx.x)/2,y:H-nh-34,w:nw,h:nh};
+ }else{
+  const nw=Math.min(170,W*0.5),nh=58,top=52,gap=(H-top-30-nh)/5,x=24;
+  flow.forEach((id,i)=>pos[id]={x:x,y:top+i*gap,w:nw,h:nh});
+  pos.kv={x:W-Math.min(130,W*0.36)-18,y:(pos.adf.y+pos.dbx.y)/2,w:Math.min(130,W*0.36),h:nh};
+ }
+ const c=id=>({x:pos[id].x+pos[id].w/2,y:pos[id].y+pos[id].h/2});
+ let out=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--soft)"/></marker></defs>`;
+ const fx=Math.min(...["adf","raw","dbx","cur","kv"].map(i=>pos[i].x))-14,fy=Math.min(...["adf","raw","dbx","cur","kv"].map(i=>pos[i].y))-34;
+ const fx2=Math.max(...["adf","raw","dbx","cur","kv"].map(i=>pos[i].x+pos[i].w))+14,fy2=Math.max(...["adf","raw","dbx","cur","kv"].map(i=>pos[i].y+pos[i].h))+14;
+ out+=`<rect x="${fx}" y="${fy}" width="${fx2-fx}" height="${fy2-fy}" rx="16" fill="color-mix(in srgb,var(--pink) 6%,transparent)" stroke="var(--pink)" stroke-dasharray="6 5" stroke-width="1.5"/>`;
+ out+=`<text x="${fx+12}" y="${fy+21}" font-size="13" font-weight="600" fill="var(--pink)" font-family="Inter">Provisioned by terraform apply</text>`;
+ let route="";
+ for(let i=0;i<flow.length-1;i++){
+  const a=pos[flow[i]],b=pos[flow[i+1]];
+  let x1,y1,x2,y2;
+  if(wide){x1=a.x+a.w;y1=a.y+a.h/2;x2=b.x-3;y2=b.y+b.h/2;}else{x1=a.x+a.w/2;y1=a.y+a.h;x2=b.x+b.w/2;y2=b.y-3;}
+  out+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--soft)" stroke-width="2" marker-end="url(#ar)"/>`;
+  route+=(i?"L":"M")+`${c(flow[i]).x} ${c(flow[i]).y}`;
+ }
+ route+=`L${c("bi").x} ${c("bi").y}`;
+ ["adf","dbx"].forEach(t=>{
+  const k=pos.kv,b=pos[t];
+  const x1=wide?k.x+k.w/2:k.x,y1=wide?k.y:k.y+k.h/2,x2=wide?b.x+b.w/2:b.x+b.w,y2=wide?b.y+b.h:b.y+b.h/2;
+  out+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+ });
+ if(wide)out+=`<text x="${pos.kv.x+pos.kv.w+12}" y="${pos.kv.y+pos.kv.h/2+5}" font-size="13" fill="var(--soft)" font-family="Inter">secrets via managed identity</text>`;
+ nodes.forEach(n=>{
+  const p=pos[n.id],on=n.id===sel,isTf=tf.has(n.id);
+  out+=`<g class="node" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.label)}" style="cursor:pointer">
+   <rect x="${p.x+3}" y="${p.y+5}" width="${p.w}" height="${p.h}" rx="12" fill="var(--line)" opacity=".6"/>
+   <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="12" fill="${on?"var(--pink)":"var(--panel)"}" stroke="${on?"var(--pink)":isTf?"var(--ink)":"var(--line)"}" stroke-width="${isTf?1.6:1}"/>
+   <text x="${p.x+p.w/2}" y="${p.y+p.h/2-3}" text-anchor="middle" font-size="${W<420?13:15}" font-weight="700" font-family="Space Grotesk" fill="${on?"#fff":"var(--ink)"}">${esc(n.label)}</text>
+   <text x="${p.x+p.w/2}" y="${p.y+p.h/2+16}" text-anchor="middle" font-size="13" font-family="Inter" fill="${on?"#fff":"var(--soft)"}">${esc(n.sub)}</text></g>`;
+ });
+ if(!reduce)out+=`<circle r="7" fill="var(--pink)" stroke="var(--panel)" stroke-width="2"><animateMotion dur="7s" repeatCount="indefinite" path="${route}"/></circle>`;
+ s.innerHTML=out;
+};
+const info=()=>{
+ const n=nodes.find(x=>x.id===sel);
+ const tags=n.res.length?n.res.map(r=>`<span class="tag">${esc(r)}</span>`).join(""):`<span class="hint">Outside Terraform's scope in this course.</span>`;
+ document.getElementById("info").innerHTML=`<div><h3>${esc(n.label)}</h3><p>${esc(n.info)}</p>${n.mod?`<a href="#${n.mod}">Go to module ${n.mod.slice(1)}</a>`:""}</div><div><p class="hint" style="margin-bottom:8px">Terraform resources</p>${tags}</div>`;
+};
+s.addEventListener("click",e=>{const g=e.target.closest(".node");if(g){sel=g.dataset.id;draw();info();}});
+s.addEventListener("keydown",e=>{const g=e.target.closest(".node");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();sel=g.dataset.id;draw();info();s.querySelector(`[data-id="${sel}"]`)?.focus();}});
+const ro=new ResizeObserver(draw);ro.observe(s);info();
+
+const rg=[["stdatapipedev7k2q","Storage account"],["kv-datapipe-dev-7k2q","Key vault"],["adf-datapipe-dev-7k2q","Data factory (V2)"],["dbw-datapipe-dev","Azure Databricks Service"],["dbac-datapipe-dev","Access Connector for Azure Databricks"]];
+document.getElementById("rglist").innerHTML=rg.map(r=>`<tr><td data-l="Name">${r[0]}</td><td data-l="Type">${r[1]}</td></tr>`).join("");
+
+const mods=[...document.querySelectorAll("section.mod")];
+const nav=document.getElementById("modnav");
+nav.innerHTML=mods.map((m,i)=>`<a href="#${m.id}" data-m="${m.id}">${i+1}. ${m.dataset.t}</a>`).join("")+`<a href="#quiz">Quiz</a>`;
+let done={};
+try{done=JSON.parse(localStorage.getItem("tfcourse-done")||"{}")}catch(e){}
+const sync=()=>{
+ const n=mods.filter(m=>done[m.id]).length,p=Math.round(n/mods.length*100);
+ document.getElementById("pct").textContent=p+"%";
+ document.getElementById("barfill").style.width=p+"%";
+ document.getElementById("progtxt").textContent=n===mods.length?"All modules done. Try the quiz.":`${n} of ${mods.length} modules done.`;
+ document.querySelectorAll("[data-done]").forEach(b=>{const d=!!done[b.dataset.done];b.setAttribute("aria-pressed",d);b.textContent=d?"Done ✓":"Mark module done"});
+ nav.querySelectorAll("[data-m]").forEach(a=>a.classList.toggle("done",!!done[a.dataset.m]));
+ try{localStorage.setItem("tfcourse-done",JSON.stringify(done))}catch(e){}
+};
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-done]");if(b){done[b.dataset.done]=!done[b.dataset.done];sync();}
+ const c=e.target.closest("[data-copy]");
+ if(c){const code=c.closest(".codeblk").querySelector("pre").innerText;
+  navigator.clipboard?.writeText(code).then(()=>{c.textContent="Copied";setTimeout(()=>c.textContent="Copy",1500)}).catch(()=>{c.textContent="Select & copy";});}
+});
+sync();
+
+const qs=[
+ {q:"You run terraform apply twice without changing any code. What happens the second time?",o:["Every resource is recreated","Nothing changes: the plan shows 0 to add, change or destroy","Terraform errors because resources already exist"],a:1,e:"Terraform compares desired state with real state; with no differences, there's nothing to do."},
+ {q:"Which setting turns a storage account into ADLS Gen2?",o:["account_kind = \"DataLake\"","is_hns_enabled = true","access_tier = \"Hot\""],a:1,e:"The hierarchical namespace (is_hns_enabled) is what makes it Data Lake Storage Gen2."},
+ {q:"Why bootstrap the state storage account by hand?",o:["Terraform can't store state in a resource it hasn't created yet","The azurerm provider can't create storage accounts","It's cheaper"],a:0,e:"The backend must exist before terraform init can connect to it."},
+ {q:"How does Data Factory get permission to start Databricks jobs in this course?",o:["A personal access token pasted in the pipeline","Its managed identity has Contributor on the workspace","The storage account key"],a:1,e:"The factory's system-assigned identity gets a role assignment on the workspace; the linked service uses msi_work_space_resource_id."},
+ {q:"A plan shows -/+ next to your storage account. What should you do?",o:["Apply: it's a harmless update","Stop and investigate: it will destroy and recreate the account, losing data","Run terraform fmt"],a:1,e:"-/+ means replace. For stateful resources that means data loss unless you've planned for it."}
+];
+const f=document.getElementById("qform");
+f.innerHTML=qs.map((x,i)=>`<fieldset id="q${i}"><legend>${i+1}. ${esc(x.q)}</legend>${x.o.map((o,j)=>`<label><input type="radio" name="q${i}" value="${j}" id="q${i}o${j}"><span>${esc(o)}</span></label>`).join("")}<div class="fb"></div></fieldset>`).join("");
+document.getElementById("qcheck").addEventListener("click",()=>{
+ let sc=0;qs.forEach((x,i)=>{const fs=document.getElementById("q"+i),v=f.querySelector(`input[name=q${i}]:checked`);
+  fs.classList.remove("right","wrong");if(!v)return;const ok=+v.value===x.a;if(ok)sc++;fs.classList.add(ok?"right":"wrong");
+  fs.querySelector(".fb").textContent=(ok?"Correct. ":"Not quite. ")+x.e;});
+ document.getElementById("score").textContent=`${sc} / ${qs.length}`;
+});
+document.getElementById("qreset").addEventListener("click",()=>{f.reset();f.querySelectorAll("fieldset").forEach(x=>x.classList.remove("right","wrong"));document.getElementById("score").textContent="";});
+}
+</script>
+</body>
+</html>
