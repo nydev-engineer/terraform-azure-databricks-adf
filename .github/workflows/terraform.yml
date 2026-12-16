@@ -6,6 +6,7 @@ on:
   # pull_request:
   # push:
   #   branches: [main]
+  # Then it only runs when you click Run workflow in the Actions tab. You can also disable it entirely under Actions → terraform → ⋯ → Disable workflow, or delete the file.
 permissions:
   id-token: write
   contents: read
