@@ -1,0 +1,55 @@
+resource "azurerm_data_factory" "adf" {
+  name                = "adf-${local.name}-${local.sfx}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  identity { type = "SystemAssigned" }
+  tags = local.tags
+}
+
+resource "azurerm_role_assignment" "adf_dbx" {
+  scope                = azurerm_databricks_workspace.dbx.id
+  role_definition_name = "Contributor"
+  principal_id         = azurerm_data_factory.adf.identity[0].principal_id
+}
+
+resource "azurerm_role_assignment" "adf_lake" {
+  scope                = azurerm_storage_account.lake.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_data_factory.adf.identity[0].principal_id
+}
+
+resource "azurerm_data_factory_linked_service_azure_databricks" "dbx" {
+  name                       = "ls_databricks"
+  data_factory_id            = azurerm_data_factory.adf.id
+  adb_domain                 = "https://${azurerm_databricks_workspace.dbx.workspace_url}"
+  msi_work_space_resource_id = azurerm_databricks_workspace.dbx.id
+  existing_cluster_id        = databricks_cluster.etl.id
+}
+
+resource "azurerm_data_factory_pipeline" "daily" {
+  name            = "pl_daily_sales"
+  data_factory_id = azurerm_data_factory.adf.id
+  activities_json = jsonencode([{
+    name = "TransformSales"
+    type = "DatabricksNotebook"
+    linkedServiceName = {
+      referenceName = azurerm_data_factory_linked_service_azure_databricks.dbx.name
+      type          = "LinkedServiceReference"
+    }
+    policy         = { retry = 2, timeout = "0.01:00:00" }
+    typeProperties = { notebookPath = databricks_notebook.transform.path }
+  }])
+}
+
+resource "azurerm_data_factory_trigger_schedule" "nightly" {
+  name            = "tr_nightly"
+  data_factory_id = azurerm_data_factory.adf.id
+  pipeline_name   = azurerm_data_factory_pipeline.daily.name
+  frequency       = "Day"
+  interval        = 1
+  activated       = true
+  schedule {
+    hours   = [2]
+    minutes = [0]
+  }
+}
