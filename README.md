@@ -134,3 +134,40 @@ You also need an Azure app registration with a federated credential for this rep
 ## Notes
 
 Written for the `azurerm` 4.x and `databricks` 1.x providers. Provider arguments change between versions, so if `terraform validate` fails, check that resource's page in the Terraform Registry.
+
+## Environments: dev and prod
+
+Each environment has its own variables file in `env/`. The `env` value is added to resource
+names, so dev creates `rg-datapipe-dev` and prod creates `rg-datapipe-prod`.
+
+### Each environment needs its own state file
+
+`providers.tf` sets the state file to `datapipe-dev.tfstate`. If you deploy prod with the same
+state file, Terraform treats prod as a change to dev and may try to replace your dev resources.
+Switch the state file when you initialise:
+
+```bash
+# Production
+terraform init -reconfigure -backend-config="key=datapipe-prod.tfstate"
+terraform plan  -var-file=env/prod.tfvars -out=tfplan
+terraform apply tfplan
+
+# Back to dev
+terraform init -reconfigure -backend-config="key=datapipe-dev.tfstate"
+```
+
+Before applying to prod, check that the plan shows everything as new (`+`). If it shows
+changes or destroys to existing resources, stop.
+
+### What `prod.tfvars` changes today
+
+At the moment `env = "prod"` only changes resource names. These settings are hardcoded in the
+`.tf` files and are the same in every environment:
+
+| Setting | File | Current value | Suggested for prod |
+|---|---|---|---|
+| `account_replication_type` | `storage.tf` | `LRS` | `ZRS` or `GRS` |
+| `purge_protection_enabled` | `keyvault.tf` | `false` | `true` |
+| `num_workers` | `databricks.tf` | `1` | Size for your workload |
+
+Change these by hand before deploying to prod, or turn them into variables (see Roadmap).
