@@ -39,7 +39,8 @@ Source files -> Data Factory -> Data Lake (bronze) -> Databricks -> Data Lake (g
 ├── notebooks/
 │   └── transform_sales.py
 ├── env/
-│   └── dev.tfvars
+│   ├── dev.tfvars
+│   └── prod.tfvars
 └── .github/workflows/terraform.yml
 ```
 
