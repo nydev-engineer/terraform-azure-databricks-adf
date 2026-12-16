@@ -105,9 +105,48 @@ The Databricks cluster auto-terminates after 20 idle minutes, but destroy the de
 
 ## CI/CD
 
-`.github/workflows/terraform.yml` runs `fmt`, `validate` and `plan` on pull requests, and `apply` on merges to `main`. It authenticates with OIDC, so no Azure client secret is stored.
+`.github/workflows/terraform.yml` runs `fmt`, `validate`, `plan` and `apply` on the whole project
+using GitHub Actions. It authenticates to Azure with OIDC, so no Azure client secret is stored.
 
-Set these in the GitHub repo before enabling it:
+### The workflow is manual by default
+
+The workflow starts with this trigger, so it runs only when you click **Run workflow** in the
+**Actions** tab:
+
+```yaml
+on:
+  workflow_dispatch:
+```
+
+It is manual on purpose. If it ran automatically on every push, it would start before Azure login
+was set up and fail. Once the setup below is done, you can switch to automatic runs by replacing
+the trigger with:
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches: [main]
+```
+
+### Why it can fail
+
+The workflow runs Terraform against the whole project, including the Databricks resources. A run
+fails if any of these are missing:
+
+| Problem | Fix |
+|---|---|
+| Azure login settings not set | Add the repository variables and secret listed below |
+| No Azure app registration for OIDC | Create one with a federated credential for this repo |
+| Identity can't read or write state | Give it `Storage Blob Data Contributor` on the state storage account |
+| Databricks provider can't reach a workspace | The workspace is created in the same run; make sure the earlier steps succeed first |
+
+To find the cause of a failure, open the **Actions** tab, click the failed run, and open the red
+step.
+
+### Setup before enabling it
+
+Set these in the GitHub repo (Settings -> Secrets and variables -> Actions):
 
 | Type | Name |
 |---|---|
@@ -116,8 +155,18 @@ Set these in the GitHub repo before enabling it:
 | Variable | `AZURE_SUBSCRIPTION_ID` |
 | Secret | `SOURCE_API_KEY` |
 
-You also need an Azure app registration with a federated credential for this repo, with rights on the subscription. See [Microsoft's guide to GitHub OIDC with Azure](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect).
+You also need an Azure app registration with a federated credential for this repo, with rights on
+the subscription and on the state storage account. See
+[Microsoft's guide to GitHub OIDC with Azure](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect).
 
+### Safety notes
+
+- The last step runs `terraform apply -auto-approve`. When the workflow is set to run on pushes
+  to `main`, every merge deploys to Azure with no approval step. Keep the trigger manual, or add
+  a required reviewer on a GitHub environment before `apply`.
+- The workflow only uses `env/dev.tfvars`. It does not deploy prod. A prod job would need its own
+  state key (`datapipe-prod.tfstate`) and its own Azure login settings.
+- Get `terraform plan` working on your own computer before enabling the workflow.
 ## Security notes
 
 - Terraform state can contain secrets, including the API key. Restrict access to the state container.
